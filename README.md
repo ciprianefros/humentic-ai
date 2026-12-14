@@ -1,2 +1,94 @@
-# humentic-ai
-An MCP Tool Service that sits on top of the harness in order to let the User be in total control of what the Agent is Building, this allows the User to actually learn from what he is building. 
+# Humentic AI
+
+Humentic is an early prototype for keeping people involved in agentic work and helping them understand what they build. The current prototype asks the user to predict a consequence before revealing an agent-provided explanation, then lets the user make a decision. Predictions and accepted decisions are stored locally.
+
+## What MCP means here
+
+MCP (Model Context Protocol) is a standard way for an AI application (the **host**, such as Copilot or Claude Code) to connect to a separate program that provides tools. Humentic is that separate program: it advertises tools such as `ask_user_to_predict` and `ask_user_for_decision`, and the host lets its AI call them. The model proposes the question and options; Humentic asks the person through MCP elicitation; the response goes back to the model as the tool result.
+
+This prototype uses the local **stdio** transport. The host starts Humentic as a process and exchanges protocol messages through its standard input/output. That is why the server must not print normal logs to stdout.
+
+## Requirements
+
+- Node.js 20 or newer
+- An interactive MCP host that supports form elicitation. This is how Humentic pauses for your prediction or choice. Host support can vary by application and version.
+
+## Run and check the server
+
+From the project directory:
+
+```sh
+npm install
+npm run check
+npm test
+```
+
+The server can also be started directly with `npm start`. It will appear to wait silently; that is expected because it is waiting for an MCP host to connect. Stop it with `Ctrl+C`.
+
+## Connect an MCP host
+
+For GitHub Copilot, the workspace-root `.mcp.json` is checked in with the project. Its launch arguments are relative to the workspace root, rather than tied to one developer's machine. After cloning, install dependencies with `npm install`; then reload the Humentic MCP server or open a new Copilot chat in the project. Copilot reads this config and starts Humentic for you. The server itself waits for requests; it does not run as a separate user-managed background service.
+
+The portable config relies on the host launching the server from the workspace root. The MCP server uses that working directory to decide where to store `.humentic/` learning records.
+
+The `.github/hooks/humentic.json` file enables a local metadata-only observer in trusted Copilot sessions. It records successful and failed tool-use events so we can learn how the agent works before building evidence verification. It never writes prompts, tool arguments, commands, source text, or tool results. Copilot hooks run synchronously, so the script is intentionally small and has a five-second timeout. The observer doesn't approve, deny, or modify tool calls.
+
+The observer writes `.humentic/copilot-events.jsonl`, which is git-ignored and created with owner-only permissions where supported. To inspect the log, run `cat .humentic/copilot-events.jsonl`, or ask the agent to call `get_recent_agent_activity`. You can disable the project hook by removing `.github/hooks/humentic.json` locally; since it is a tracked project file, don't commit that removal unless you want to disable it for everyone using the repository. Workspace hooks require the project to be trusted and may be disabled by your Copilot settings.
+
+You have already connected Humentic to your Copilot host and successfully tested the decision and prediction tools. Reload or reconnect the Humentic MCP server to load `get_recent_agent_activity`; restart or start a new Copilot session to load its hooks.
+
+In an interactive Copilot session, ask:
+
+> Walk me through the Humentic prediction flow. First call `ask_user_to_predict` with a simple product question, two plausible answers, the expected answer, an explanation, and the basis. Do not reveal the expected answer, explanation, or basis before I make my prediction. After I respond, reveal and explain it honestly, then call `ask_user_for_decision` to let me choose what to do. Wait for my answers.
+
+Choose your prediction in the form, read the reveal, then choose an option in the decision form. Check the saved prediction and decision:
+
+```sh
+cat .humentic/predictions.jsonl
+cat .humentic/decisions.jsonl
+```
+
+### Optional: Claude Code
+
+If you also want to try Claude Code, first check whether it is installed:
+
+```sh
+claude --version
+```
+
+If needed, follow the [official Claude Code quickstart](https://code.claude.com/docs/en/quickstart). From the project directory, add Humentic:
+
+```sh
+claude mcp add --transport stdio --scope project humentic -- node "$PWD/node_modules/tsx/dist/cli.mjs" "$PWD/src/index.ts"
+```
+
+Restart Claude Code in this project and check `/mcp` to confirm that `humentic` is connected. Review and approve the project configuration if prompted.
+
+Each prediction or accepted decision is stored as one JSON record per line in its corresponding file under `.humentic/`. That directory is git-ignored. Declined or cancelled prompts are not saved. Do not put secrets or sensitive personal information in a prompt or rationale.
+
+**Grounding limitation:** The agent supplies the prediction's expected answer, explanation, and basis. Humentic records those fields and compares your guess with the supplied answer, but it does not verify them against source code or application behavior. Treat the score as feedback on the agent's explanation, not as proof that the explanation is correct.
+
+### If you get stuck
+
+- If `npm run check` or `npm test` fails, copy the full error output and share it before continuing.
+- If the host shows the server disconnected, check that dependencies were installed and that `node` is available to it.
+- If the tool call fails because the client did not declare the elicitation capability, that host or session does not support the native form. The server cannot show it without host support; share the exact message and we can investigate.
+- If no events appear, confirm the repository is trusted, hooks are enabled for the Copilot session, and the workspace hook is loaded. Ask Humentic to call `get_recent_agent_activity` after using a tool.
+
+## What you will learn in this milestone
+
+1. **MCP server vs. host:** Humentic provides tools; Copilot is the host that connects to it and gives the model access.
+2. **stdio transport:** the host launches the server process and talks to it over input/output streams.
+3. **Tool call vs. elicitation:** a tool call is the model asking Humentic to do something; elicitation is Humentic asking the human for input while that call is still running.
+4. **Local persistence:** accepted predictions and decisions are appended to separate project-local JSONL histories.
+5. **Hooks vs. MCP tools:** the Copilot hook observes completed tool calls without asking the model to request logging; the MCP activity tool lets the model read the sanitized event summary later.
+
+To test the observer, restart or open a new Copilot session so it loads the workspace hook. Ask Copilot to use a tool to read `README.md`, then ask it to call `get_recent_agent_activity` and check that a successful event appears. To test failure events too, ask it to read a file that does not exist; this should fail without changing any files. Bring back the activity-tool output and any hook warnings, and we can decide what evidence Humentic should capture next.
+
+## Learning debrief (conversation only)
+
+After a coding task, ask the agent for a short debrief:
+
+> Before we move on, explain in plain language what changed and why, then teach me one concept behind the implementation. Tell me which checks you actually ran and their results; say explicitly if you did not run any. Separate verified results from assumptions or your own explanation, and pause for my questions.
+
+This debrief stays in the conversation. It does not add fields to the Copilot activity log or create a learning record. Tool-call success alone is not proof that a change is correct or that tests passed.

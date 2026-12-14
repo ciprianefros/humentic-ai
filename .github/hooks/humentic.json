@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "hooks": {
+    "postToolUse": [
+      {
+        "type": "command",
+        "command": "node .github/hooks/record-event.js postToolUse",
+        "cwd": ".",
+        "timeoutSec": 5
+      }
+    ],
+    "postToolUseFailure": [
+      {
+        "type": "command",
+        "command": "node .github/hooks/record-event.js postToolUseFailure",
+        "cwd": ".",
+        "timeoutSec": 5
+      }
+    ]
+  }
+}

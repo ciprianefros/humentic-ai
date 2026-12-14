@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "humentic": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "--import",
+        "tsx",
+        "src/index.ts"
+      ],
+      "env": {}
+    }
+  }
+}
