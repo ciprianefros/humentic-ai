@@ -32,6 +32,12 @@ const predictionInput = z.object({
     path: ['expectedAnswer']
 });
 
+const guidedSessionModes = ['Teach me', 'Collaborate', 'Keep interruptions low'] as const;
+const guidedSessionAnswer = z.object({
+    goal: z.string().trim().min(1).max(1_000),
+    mode: z.enum(guidedSessionModes)
+});
+
 type DecisionRecord = {
     id: string;
     timestamp: string;
@@ -63,7 +69,117 @@ async function saveRecord(projectDir: string, filename: string, record: object):
 }
 
 export function createServer(projectDir = process.env.CLAUDE_PROJECT_DIR ?? process.cwd()): McpServer {
-    const server = new McpServer({ name: 'humentic-ai', version: '0.1.0' });
+    const server = new McpServer({ name: 'humentic-ai', version: '0.2.0' });
+
+    server.registerPrompt(
+        'guided_session',
+        {
+            title: 'Start a guided Humentic session',
+            description: 'User-invoked workflow for a coding task that includes meaningful choices and a learning debrief.'
+        },
+        () => ({
+            messages: [{
+                role: 'user',
+                content: {
+                    type: 'text',
+                    text:
+                        'Start a Humentic guided coding session. Before making changes, call ' +
+                        '`start_guided_session` to ask me for my goal and involvement mode. If I decline or cancel, ' +
+                        'do not continue as if a guided session started. After the tool returns, follow its session ' +
+                        'instructions. Use `ask_user_for_decision` for meaningful product or technical choices, not ' +
+                        'routine details. At the end, explain what changed and why, teach one relevant concept, and ' +
+                        'list only checks you actually ran and their results. Label results as agent-reported unless ' +
+                        'independently verified. Do not save the goal, mode, or debrief.'
+                }
+            }]
+        })
+    );
+
+    server.registerTool(
+        'start_guided_session',
+        {
+            description:
+                'Begin a user-requested guided coding session. Ask the user for their goal and a session-only ' +
+                'involvement mode, then return instructions for the agent. Humentic does not persist the goal, mode, or debrief.',
+            inputSchema: z.object({})
+        },
+        async (_input, ctx) => {
+            const response = inputResponse(ctx.mcpReq.inputResponses, 'guidedSession');
+            if (response.kind === 'elicit' && response.action !== 'accept') {
+                return {
+                    isError: true,
+                    content: [{
+                        type: 'text',
+                        text: `The guided session was not started (action: ${response.action}). No session details were saved; do not proceed as if it started.`
+                    }]
+                };
+            }
+            if (response.kind !== 'missing' && response.kind !== 'elicit') {
+                return {
+                    isError: true,
+                    content: [{ type: 'text', text: 'The client returned an unexpected response; no session details were saved.' }]
+                };
+            }
+
+            const answer = acceptedContent(ctx.mcpReq.inputResponses, 'guidedSession', guidedSessionAnswer);
+            if (answer !== undefined) {
+                const modeInstructions: Record<(typeof guidedSessionModes)[number], string> = {
+                    'Teach me': 'Explain one relevant concept tied to this task; do not add unrelated trivia.',
+                    'Collaborate': 'Discuss tradeoffs and ask before committing to meaningful product or technical choices.',
+                    'Keep interruptions low': 'Proceed with reversible routine details; interrupt only for meaningful choices or blockers.'
+                };
+                return {
+                    content: [{
+                        type: 'text',
+                        text:
+                            `Guided session started.\nGoal: ${answer.goal}\nMode: ${answer.mode}\n\n` +
+                            `Session guidance: ${modeInstructions[answer.mode]}\n` +
+                            'Briefly restate the goal and a concise plan before implementation. Use `ask_user_for_decision` ' +
+                            'for meaningful choices. At the end, explain what changed and why, teach one relevant concept, ' +
+                            'and list the checks you actually ran with their results. Humentic cannot independently ' +
+                            'verify agent-reported checks. The goal, mode, and debrief are not saved by Humentic; they ' +
+                            'remain in the host conversation.'
+                    }]
+                };
+            }
+
+            if (response.kind === 'elicit') {
+                return {
+                    isError: true,
+                    content: [{ type: 'text', text: 'The submitted guided-session details were invalid; no session was started or saved.' }]
+                };
+            }
+
+            return inputRequired({
+                inputRequests: {
+                    guidedSession: inputRequired.elicit({
+                        message: 'What are you working on, and how would you like the agent to involve and teach you?',
+                        requestedSchema: {
+                            type: 'object',
+                            properties: {
+                                goal: {
+                                    type: 'string',
+                                    title: 'What are you trying to build or understand?',
+                                    description: 'Describe the task in your own words. Humentic does not save this goal.',
+                                    minLength: 1,
+                                    maxLength: 1_000
+                                },
+                                mode: {
+                                    type: 'string',
+                                    title: 'How involved should the agent be?',
+                                    description:
+                                        'Teach me: explain one relevant concept. Collaborate: discuss meaningful tradeoffs. ' +
+                                        'Keep interruptions low: ask only about meaningful choices or blockers.',
+                                    enum: [...guidedSessionModes]
+                                }
+                            },
+                            required: ['goal', 'mode']
+                        }
+                    })
+                }
+            });
+        }
+    );
 
     server.registerTool(
         'ask_user_for_decision',

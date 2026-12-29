@@ -1,6 +1,6 @@
 # Humentic AI
 
-Humentic is an early prototype for keeping people involved in agentic work and helping them understand what they build. The current prototype asks the user to predict a consequence before revealing an agent-provided explanation, then lets the user make a decision. Predictions and accepted decisions are stored locally.
+Humentic is a local-first MCP service for keeping people involved in agentic work and helping them understand what they build. It offers an explicitly user-started guided coding session, lets the user predict a consequence before revealing an agent-provided explanation, and asks the user to make meaningful decisions. Predictions and accepted decisions are stored locally; guided-session goals, modes, and debriefs are not.
 
 ## What Humentic is for
 
@@ -8,6 +8,8 @@ Humentic adds deliberate human participation to an AI coding workflow:
 
 - `ask_user_for_decision` presents meaningful options and tradeoffs, pauses for your choice, and saves an accepted decision locally.
 - `ask_user_to_predict` asks for your prediction before showing the agent's expected answer and explanation. The agent's answer is not independently verified.
+- `start_guided_session` asks for your task goal and involvement mode, then gives the agent instructions for the session. It does not save the goal, mode, or debrief.
+- The `guided_session` MCP prompt is a user-invoked shortcut that starts the guided flow; it does not start automatically.
 - `get_recent_agent_activity` summarizes recent Copilot tool names and success/failure metadata; it does not inspect whether the work was correct.
 - The optional Copilot workspace hook asks for approval before recognized shell/terminal calls and records tool outcomes. This first gate does not cover direct file edits or other hosts.
 
@@ -18,6 +20,8 @@ The MCP server runs locally over stdio; Humentic does not send its learning reco
 MCP (Model Context Protocol) is a standard way for an AI application (the **host**, such as Copilot or Claude Code) to connect to a separate program that provides tools. Humentic is that separate program: it advertises tools such as `ask_user_to_predict` and `ask_user_for_decision`, and the host lets its AI call them. The model proposes the question and options; Humentic asks the person through MCP elicitation; the response goes back to the model as the tool result.
 
 This prototype uses the local **stdio** transport. The host starts Humentic as a process and exchanges protocol messages through its standard input/output. That is why the server must not print normal logs to stdout.
+
+Humentic also provides an MCP **prompt**. A prompt is a user-invoked starter message, not an autonomous agent or a guarantee that the agent will follow instructions. In the guided flow, the prompt tells the agent to call `start_guided_session`; that tool uses MCP **elicitation** to ask you for the goal and mode. The mode-specific instructions then guide the agent's work.
 
 ## Requirements
 
@@ -67,6 +71,24 @@ The observer writes `.humentic/copilot-events.jsonl`, which is git-ignored and c
 
 After connecting Humentic to your Copilot host, reload or reconnect the MCP server to load `get_recent_agent_activity`; restart or start a new Copilot session to load the workspace hooks.
 
+### Start a guided coding session
+
+In VS Code Copilot Chat, invoke Humentic's MCP prompt:
+
+```text
+/mcp.humentic.guided_session
+```
+
+Copilot asks Humentic to open a form where you enter the task goal and choose a mode:
+
+- **Teach me** — explain one concept relevant to the task; skip unrelated trivia.
+- **Collaborate** — discuss tradeoffs and ask before committing to meaningful product or technical choices.
+- **Keep interruptions low** — proceed with reversible routine details; pause for meaningful choices or blockers.
+
+The agent should briefly restate your goal and its plan, then follow the selected mode. At the end, it should explain what changed and why, teach one relevant concept, and list the checks it actually ran. Humentic does not independently verify those reported checks.
+
+This flow is deliberately user-started. It does not begin just because you ask an agent to code. The goal, mode, and debrief stay in the conversation and are not written to `.humentic/`; accepted decisions and predictions continue to be saved as before. If your MCP host does not expose prompts as commands, explicitly ask the agent to start a Humentic guided session; the host must still support form elicitation for Humentic to collect your goal and mode.
+
 In an interactive Copilot session, ask:
 
 > Walk me through the Humentic prediction flow. First call `ask_user_to_predict` with a simple product question, two plausible answers, the expected answer, an explanation, and the basis. Do not reveal the expected answer, explanation, or basis before I make my prediction. After I respond, reveal and explain it honestly, then call `ask_user_for_decision` to let me choose what to do. Wait for my answers.
@@ -112,6 +134,7 @@ Each prediction or accepted decision is stored as one JSON record per line in it
 3. **Tool call vs. elicitation:** a tool call is the model asking Humentic to do something; elicitation is Humentic asking the human for input while that call is still running.
 4. **Local persistence:** accepted predictions and decisions are appended to separate project-local JSONL histories.
 5. **Hooks vs. MCP tools:** the Copilot hook observes completed tool calls without asking the model to request logging; the MCP activity tool lets the model read the sanitized event summary later.
+6. **MCP prompts vs. tools:** a prompt gives the user a deliberate way to start a workflow; the tools perform the interactive steps after the host sends that prompt to the agent.
 
 To test the observer and approval prompt, restart or open a new Copilot session so it loads the workspace hooks. Ask Copilot to use a tool to read `README.md`, then ask it to call `get_recent_agent_activity` and check that a successful event appears. Ask it to run a harmless shell command such as `pwd`; confirm Copilot asks before running it, then approve it. To test failure events too, ask it to read a file that does not exist; this should fail without changing any files. Bring back the activity-tool output and any hook warnings. Remember that this gate does not cover direct file-edit tools.
 
@@ -121,7 +144,7 @@ The npm package contains the compiled MCP server and the hook scripts. The MCP R
 
 For each release:
 
-1. Update the version consistently in `package.json`, `package-lock.json`, and `server.json`.
+1. Update the version consistently in `package.json`, `package-lock.json`, `server.json`, and the MCP server info in `src/server.ts`.
 2. Run `npm ci`, `npm run check`, `npm test`, `npm run build`, and verify the npm archive with `npm pack --dry-run`.
 3. Publish the package with `npm publish --access public` from an authenticated npm account.
 4. Follow the [official MCP Registry publishing guide](https://modelcontextprotocol.io/registry/quickstart): install `mcp-publisher`, run `mcp-publisher validate`, authenticate with GitHub using `mcp-publisher login github`, then run `mcp-publisher publish`.
