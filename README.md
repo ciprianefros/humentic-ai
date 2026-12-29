@@ -61,7 +61,7 @@ For an npm release, a host can launch the published package instead of the check
 }
 ```
 
-The npm package and MCP Registry listing are not published yet. The source repository is public, and the package metadata and `server.json` are ready for a release.
+The npm package is published as [`@ciprianefros/humentic-ai@0.2.0`](https://www.npmjs.com/package/@ciprianefros/humentic-ai). The MCP Registry listing is not published yet.
 
 The `.github/hooks/humentic.json` file enables a local metadata-only observer in trusted Copilot sessions. It records successful and failed tool-use events as a foundation for later learning features. It never writes prompts, tool arguments, commands, source text, or tool results. Copilot hooks run synchronously, so the script is intentionally small and has a five-second timeout. The observer doesn't approve or deny tool calls.
 
