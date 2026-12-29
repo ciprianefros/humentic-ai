@@ -1,6 +1,6 @@
 {
   "name": "@ciprianefros/humentic-ai",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "mcpName": "io.github.ciprianefros/humentic-ai",
   "description": "Human-guided AI decisions and learning through local MCP tools.",
   "type": "module",
