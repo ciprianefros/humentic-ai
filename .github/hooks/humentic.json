@@ -1,6 +1,15 @@
 {
   "version": 1,
   "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "matcher": "bash|powershell|terminal|runInTerminal|run_in_terminal|shell",
+        "command": "node .github/hooks/require-approval.js",
+        "cwd": ".",
+        "timeoutSec": 5
+      }
+    ],
     "postToolUse": [
       {
         "type": "command",
