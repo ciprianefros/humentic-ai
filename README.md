@@ -2,6 +2,17 @@
 
 Humentic is an early prototype for keeping people involved in agentic work and helping them understand what they build. The current prototype asks the user to predict a consequence before revealing an agent-provided explanation, then lets the user make a decision. Predictions and accepted decisions are stored locally.
 
+## What Humentic is for
+
+Humentic adds deliberate human participation to an AI coding workflow:
+
+- `ask_user_for_decision` presents meaningful options and tradeoffs, pauses for your choice, and saves an accepted decision locally.
+- `ask_user_to_predict` asks for your prediction before showing the agent's expected answer and explanation. The agent's answer is not independently verified.
+- `get_recent_agent_activity` summarizes recent Copilot tool names and success/failure metadata; it does not inspect whether the work was correct.
+- The optional Copilot workspace hook asks for approval before recognized shell/terminal calls and records tool outcomes. This first gate does not cover direct file edits or other hosts.
+
+The MCP server runs locally over stdio; Humentic does not send its learning records to a hosted Humentic service. The MCP tools are invitations the agent can choose to use, not an enforcement mechanism. Only the configured Copilot shell/terminal hook can request a host approval prompt, and it is not a security boundary.
+
 ## What MCP means here
 
 MCP (Model Context Protocol) is a standard way for an AI application (the **host**, such as Copilot or Claude Code) to connect to a separate program that provides tools. Humentic is that separate program: it advertises tools such as `ask_user_to_predict` and `ask_user_for_decision`, and the host lets its AI call them. The model proposes the question and options; Humentic asks the person through MCP elicitation; the response goes back to the model as the tool result.
@@ -10,7 +21,7 @@ This prototype uses the local **stdio** transport. The host starts Humentic as a
 
 ## Requirements
 
-- Node.js 20 or newer
+- Node.js 22 or newer
 - An interactive MCP host that supports form elicitation. This is how Humentic pauses for your prediction or choice. Host support can vary by application and version.
 
 ## Run and check the server
@@ -21,9 +32,10 @@ From the project directory:
 npm install
 npm run check
 npm test
+npm run build
 ```
 
-The server can also be started directly with `npm start`. It will appear to wait silently; that is expected because it is waiting for an MCP host to connect. Stop it with `Ctrl+C`.
+The built server can also be started directly with `npm start`. It will appear to wait silently; that is expected because it is waiting for an MCP host to connect. Stop it with `Ctrl+C`.
 
 ## Connect an MCP host
 
@@ -31,11 +43,29 @@ For GitHub Copilot, the workspace-root `.mcp.json` is checked in with the projec
 
 The portable config relies on the host launching the server from the workspace root. The MCP server uses that working directory to decide where to store `.humentic/` learning records.
 
-The `.github/hooks/humentic.json` file enables a local metadata-only observer in trusted Copilot sessions. It records successful and failed tool-use events so we can learn how the agent works before building evidence verification. It never writes prompts, tool arguments, commands, source text, or tool results. Copilot hooks run synchronously, so the script is intentionally small and has a five-second timeout. The observer doesn't approve, deny, or modify tool calls.
+For an npm release, a host can launch the published package instead of the checked-out source:
+
+```json
+{
+  "mcpServers": {
+    "humentic": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["--yes", "@ciprianefros/humentic-ai"]
+    }
+  }
+}
+```
+
+The npm package and MCP Registry listing are not published yet. The source repository is public, and the package metadata and `server.json` are ready for a release.
+
+The `.github/hooks/humentic.json` file enables a local metadata-only observer in trusted Copilot sessions. It records successful and failed tool-use events as a foundation for later learning features. It never writes prompts, tool arguments, commands, source text, or tool results. Copilot hooks run synchronously, so the script is intentionally small and has a five-second timeout. The observer doesn't approve or deny tool calls.
+
+The same hook configuration asks Copilot for approval before recognized shell or terminal tools run. This is a host-native approval prompt, not a Humentic elicitation or a saved decision; command text and approval choices are not written by the approval hook. This first gate is intentionally limited: it does not block direct file-edit tools, unsupported tool names, or other hosts. It applies only when the trusted workspace hook is loaded. Copilot's normal permission handling still applies if the hook is unavailable or times out, so do not treat this prototype as a security boundary.
 
 The observer writes `.humentic/copilot-events.jsonl`, which is git-ignored and created with owner-only permissions where supported. To inspect the log, run `cat .humentic/copilot-events.jsonl`, or ask the agent to call `get_recent_agent_activity`. You can disable the project hook by removing `.github/hooks/humentic.json` locally; since it is a tracked project file, don't commit that removal unless you want to disable it for everyone using the repository. Workspace hooks require the project to be trusted and may be disabled by your Copilot settings.
 
-You have already connected Humentic to your Copilot host and successfully tested the decision and prediction tools. Reload or reconnect the Humentic MCP server to load `get_recent_agent_activity`; restart or start a new Copilot session to load its hooks.
+After connecting Humentic to your Copilot host, reload or reconnect the MCP server to load `get_recent_agent_activity`; restart or start a new Copilot session to load the workspace hooks.
 
 In an interactive Copilot session, ask:
 
@@ -73,7 +103,7 @@ Each prediction or accepted decision is stored as one JSON record per line in it
 - If `npm run check` or `npm test` fails, copy the full error output and share it before continuing.
 - If the host shows the server disconnected, check that dependencies were installed and that `node` is available to it.
 - If the tool call fails because the client did not declare the elicitation capability, that host or session does not support the native form. The server cannot show it without host support; share the exact message and we can investigate.
-- If no events appear, confirm the repository is trusted, hooks are enabled for the Copilot session, and the workspace hook is loaded. Ask Humentic to call `get_recent_agent_activity` after using a tool.
+- If no events appear or a shell command does not prompt for approval, confirm the repository is trusted, hooks are enabled for the Copilot session, and the workspace hook is loaded. Ask Humentic to call `get_recent_agent_activity` after using a tool.
 
 ## What you will learn in this milestone
 
@@ -83,7 +113,21 @@ Each prediction or accepted decision is stored as one JSON record per line in it
 4. **Local persistence:** accepted predictions and decisions are appended to separate project-local JSONL histories.
 5. **Hooks vs. MCP tools:** the Copilot hook observes completed tool calls without asking the model to request logging; the MCP activity tool lets the model read the sanitized event summary later.
 
-To test the observer, restart or open a new Copilot session so it loads the workspace hook. Ask Copilot to use a tool to read `README.md`, then ask it to call `get_recent_agent_activity` and check that a successful event appears. To test failure events too, ask it to read a file that does not exist; this should fail without changing any files. Bring back the activity-tool output and any hook warnings, and we can decide what evidence Humentic should capture next.
+To test the observer and approval prompt, restart or open a new Copilot session so it loads the workspace hooks. Ask Copilot to use a tool to read `README.md`, then ask it to call `get_recent_agent_activity` and check that a successful event appears. Ask it to run a harmless shell command such as `pwd`; confirm Copilot asks before running it, then approve it. To test failure events too, ask it to read a file that does not exist; this should fail without changing any files. Bring back the activity-tool output and any hook warnings. Remember that this gate does not cover direct file-edit tools.
+
+## Publish a release (maintainers)
+
+The npm package contains the compiled MCP server and the hook scripts. The MCP Registry contains discovery metadata only; users install the package from npm.
+
+For each release:
+
+1. Update the version consistently in `package.json`, `package-lock.json`, and `server.json`.
+2. Run `npm ci`, `npm run check`, `npm test`, `npm run build`, and verify the npm archive with `npm pack --dry-run`.
+3. Publish the package with `npm publish --access public` from an authenticated npm account.
+4. Follow the [official MCP Registry publishing guide](https://modelcontextprotocol.io/registry/quickstart): install `mcp-publisher`, run `mcp-publisher validate`, authenticate with GitHub using `mcp-publisher login github`, then run `mcp-publisher publish`.
+5. Create a GitHub release for the same version and tag after the source changes have been pushed.
+
+The npm package must be published before its `server.json` entry can be listed in the official MCP Registry. Never publish until the package contents, license, repository visibility, and version have been reviewed.
 
 ## Learning debrief (conversation only)
 

@@ -1,10 +1,40 @@
 {
-  "name": "humentic-ai",
+  "name": "@ciprianefros/humentic-ai",
   "version": "0.1.0",
-  "private": true,
+  "mcpName": "io.github.ciprianefros/humentic-ai",
+  "description": "Human-guided AI decisions and learning through local MCP tools.",
   "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ciprianefros/humentic-ai.git"
+  },
+  "homepage": "https://github.com/ciprianefros/humentic-ai#readme",
+  "bugs": {
+    "url": "https://github.com/ciprianefros/humentic-ai/issues"
+  },
+  "keywords": [
+    "mcp",
+    "human-in-the-loop",
+    "copilot",
+    "agentic-ai"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "humentic-ai": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    ".github/hooks",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
-    "start": "tsx src/index.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
+    "start": "node dist/index.js",
     "check": "tsc --noEmit",
     "test": "node --import tsx --test"
   },
