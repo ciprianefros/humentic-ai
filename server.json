@@ -2,18 +2,18 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.ciprianefros/humentic-ai",
   "title": "Humentic AI",
-  "description": "Human-guided AI decisions and learning through local MCP tools.",
+  "description": "Human-in-the-loop MCP tools for guided AI coding, decisions, and developer learning.",
   "repository": {
     "url": "https://github.com/ciprianefros/humentic-ai",
     "source": "github"
   },
-  "version": "0.2.0",
+  "version": "0.3.0",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@ciprianefros/humentic-ai",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "transport": {
         "type": "stdio"
       }
