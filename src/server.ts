@@ -69,7 +69,7 @@ async function saveRecord(projectDir: string, filename: string, record: object):
 }
 
 export function createServer(projectDir = process.env.CLAUDE_PROJECT_DIR ?? process.cwd()): McpServer {
-    const server = new McpServer({ name: 'humentic-ai', version: '0.2.0' });
+    const server = new McpServer({ name: 'humentic-ai', version: '0.3.0' });
 
     server.registerPrompt(
         'guided_session',

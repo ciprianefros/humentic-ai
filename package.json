@@ -1,8 +1,8 @@
 {
   "name": "@ciprianefros/humentic-ai",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "mcpName": "io.github.ciprianefros/humentic-ai",
-  "description": "Human-guided AI decisions and learning through local MCP tools.",
+  "description": "Human-in-the-loop MCP tools for guided AI coding, decisions, and developer learning.",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -15,9 +15,22 @@
   },
   "keywords": [
     "mcp",
+    "mcp-server",
     "human-in-the-loop",
-    "copilot",
-    "agentic-ai"
+    "ai-coding",
+    "ai-agents",
+    "agentic-ai",
+    "coding-assistant",
+    "developer-tools",
+    "developer-experience",
+    "vibe-coding",
+    "software-development",
+    "ai-safety",
+    "claude-code",
+    "codex",
+    "cursor",
+    "grok-build",
+    "copilot"
   ],
   "engines": {
     "node": ">=22"
